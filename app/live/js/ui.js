@@ -1,5 +1,5 @@
 /** רכיבי ממשק משותפים: טבלה ממוינת עם ייצוא, כרטיס מדד, כרטיס גרף עם תצוגת טבלה, ובחירת טווח. */
-import {range, fmtDay, fmtDateTime} from "./model.js";
+import {range, fmtDay, fmtDateTime, fmtHeb, hebParts, gem, hebYearStart, hebMonthsOf, addDays, dayKey} from "./model.js";
 import {spark, num} from "./charts.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -10,12 +10,33 @@ export {num};
 /** הגדרות התצוגה (נשמרות במכשיר). */
 export const prefs = Object.assign({preset: "week", custom: null, region: "", council: "", role: ""},
   JSON.parse(localStorage.getItem("live.prefs") || "{}"));
+if (prefs.preset === "month") prefs.preset = "hmonth";
+if (prefs.preset === "year") prefs.preset = "hyear";
 if (prefs.custom) prefs.custom = {from: new Date(prefs.custom.from), to: new Date(prefs.custom.to)};
 export const savePrefs = () => localStorage.setItem("live.prefs", JSON.stringify(prefs));
 export const currentRange = (now = new Date()) => range(prefs.preset, now, prefs.custom);
 
-export const PRESETS = [["today", "היום"], ["yesterday", "אתמול"], ["week", "השבוע"], ["month", "החודש"], ["7d", "7 ימים"],
-  ["30d", "30 יום"], ["90d", "90 יום"], ["year", "השנה"], ["custom", "טווח…"]];
+/** הכפתורים בשורת הטווח. החודש והשנה – לפי הלוח העברי. */
+export function presets(now = new Date()) {
+  const h = hebParts(now);
+  return [["today", "היום"], ["yesterday", "אתמול"], ["week", "השבוע"], ["hmonth", h.name], ["hyear", gem(h.y)],
+    ["30d", "30 יום"], ["90d", "90 יום"], ["custom", "טווח לועזי…"]];
+}
+/** בחירת שנה עברית שלמה או חודש עברי שלם – 3 השנים האחרונות. */
+function hebPicker(now = new Date()) {
+  let ys = hebYearStart(now);
+  const groups = [];
+  for (let i = 0; i < 3; i++) {
+    const y = hebParts(ys).y;
+    const months = hebMonthsOf(ys).filter((m) => m.start <= now);
+    groups.push(`<optgroup label="${gem(y)}"><option value="hy:${y}">כל שנת ${gem(y)}</option>${months.reverse().map((m) =>
+      `<option value="hm:${dayKey(m.start)}">${m.name} ${gem(y)}</option>`).join("")}</optgroup>`);
+    ys = hebYearStart(addDays(ys, -1));
+  }
+  const cur = String(prefs.preset);
+  return `<label class="sel"><span>שנה / חודש עברי</span><select data-heb><option value="">בחירה…</option>${groups.join("")}</select></label>`
+    .replace(`value="${cur}"`, `value="${cur}" selected`);
+}
 
 const toInput = (d) => d ? new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10) : "";
 
@@ -25,14 +46,15 @@ export function filterBar(onChange, extra = "") {
   div.className = "filters";
   const r = currentRange();
   div.innerHTML = `
-    <div class="seg" role="group" aria-label="טווח זמן">${PRESETS.map(([k, l]) =>
+    <div class="seg" role="group" aria-label="טווח זמן">${presets().map(([k, l]) =>
       `<button type="button" data-p="${k}" class="${prefs.preset === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <span class="custom ${prefs.preset === "custom" ? "" : "hidden"}">
       <input type="date" name="from" value="${toInput(prefs.custom && prefs.custom.from)}" aria-label="מתאריך">
       <span>עד</span>
       <input type="date" name="to" value="${toInput(prefs.custom && prefs.custom.to)}" aria-label="עד תאריך"></span>
+    ${hebPicker()}
     ${extra}
-    <span class="range-note">${esc(r.label)} · משווה ל${esc(r.prevLabel)}</span>`;
+    <span class="range-note"><b>${esc(r.label)}</b> · ${esc(fmtHeb(r.from, false))} – ${esc(fmtHeb(new Date(r.to - 1)))} · משווה ל${esc(r.prevLabel)}</span>`;
   div.addEventListener("click", (e) => {
     const b = e.target.closest("[data-p]");
     if (!b) return;
@@ -47,6 +69,7 @@ export function filterBar(onChange, extra = "") {
       if (f && to) { prefs.custom = {from: new Date(f + "T12:00:00"), to: new Date(to + "T12:00:00")}; savePrefs(); onChange(); }
       return;
     }
+    if (t.dataset.heb != null && t.value) { prefs.preset = t.value; savePrefs(); onChange(); return; }
     if (t.dataset.pref) { prefs[t.dataset.pref] = t.value; savePrefs(); onChange(); }
   });
   return div;
@@ -55,13 +78,33 @@ export const selectPref = (key, label, options) =>
   `<label class="sel"><span>${esc(label)}</span><select data-pref="${key}"><option value="">הכול</option>${options.map((o) =>
     `<option ${prefs[key] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
 
+/** סמלים קטנים לכרטיסי המדדים (SVG, קו 2px). */
+const ICONS = {
+  total: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
+  visit: '<path d="M3 11 12 4l9 7"/><path d="M5 10v9h14v-9"/><path d="M10 19v-5h4v5"/>',
+  renewal: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h5"/><circle cx="15" cy="16" r="2"/>',
+  fix: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>',
+  otzar: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  approval: '<path d="M12 3l2.4 1.6 2.9-.2.9 2.8 2.3 1.8-1 2.7 1 2.7-2.3 1.8-.9 2.8-2.9-.2L12 21l-2.4-1.6-2.9.2-.9-2.8-2.3-1.8 1-2.7-1-2.7 2.3-1.8.9-2.8 2.9.2z"/><path d="m9 12 2 2 4-4"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+  cert: '<circle cx="12" cy="9" r="5"/><path d="m9 13-2 8 5-3 5 3-2-8"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+  build: '<path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+export const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS.total}</svg>`;
+
 /** כרטיס מדד: מספר גדול, שינוי מול התקופה הקודמת (חץ + טקסט, לא צבע בלבד), וקו מגמה. */
-export function kpi({label, value, ch = null, series = null, color, note = "", status = "", onClick = null, goodWhenUp = true}) {
+export function kpi({label, value, ch = null, series = null, color = "#257de0", ic = "", note = "", status = "", onClick = null, goodWhenUp = true, hero = false}) {
   const dirCls = ch && ch.dir ? ((ch.dir > 0) === goodWhenUp ? "up" : "down") : "flat";
   const arrow = ch && ch.dir > 0 ? "▲" : ch && ch.dir < 0 ? "▼" : "";
-  return `<div class="kpi ${status ? "st-" + status : ""} ${onClick ? "click" : ""}" ${onClick ? `data-go="${esc(onClick)}" tabindex="0"` : ""}>
-    <div class="k-label">${esc(label)}</div>
-    <div class="k-row"><div class="k-value">${typeof value === "number" ? num(value) : esc(value)}</div>${series ? spark(series, color) : ""}</div>
+  const c = status === "bad" ? "#dc3c3d" : status === "warn" ? "#e29a00" : status === "ok" ? "#0aac23" : color;
+  return `<div class="kpi ${hero ? "hero-k" : ""} ${status ? "st-" + status : ""} ${onClick ? "click" : ""}" style="--c:${c}" ${onClick ? `data-go="${esc(onClick)}" tabindex="0"` : ""}>
+    <div class="k-top">${ic ? `<span class="k-ic">${icon(ic)}</span>` : ""}<span class="k-label">${esc(label)}</span></div>
+    <div class="k-row"><div class="k-value">${typeof value === "number" ? num(value) : esc(value)}</div>${series && series.length > 1 ? spark(series, hero ? "#E8C15A" : c, hero ? 120 : 96, hero ? 36 : 28) : ""}</div>
     <div class="k-foot">${ch && ch.text ? `<span class="chg ${dirCls}">${arrow} <bdi dir="ltr">${esc(ch.text)}</bdi></span>` : ""}<span class="k-note">${esc(note)}</span></div>
   </div>`;
 }

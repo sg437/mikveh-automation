@@ -1,9 +1,9 @@
 /** מאגר המקוואות – כל המקוואות מהאפליקציה עם כל השדות, מסננים מהירים, וייצוא מלא לאקסל. */
-import {certStatus, CERT_LABEL, mikvehState, mikvehPoint, listedAsActive, otzarotOf, itemLabel, fmtDay, fmtDateTime} from "../model.js";
+import {certStatus, CERT_LABEL, mikvehState, mikvehPoint, listedAsActive, otzarotOf, itemLabel, fmtDay, fmtDateTime, fmtHebShort, fmtHebMonth} from "../model.js";
 import {dataTable, esc, num, badge, $, ago} from "../ui.js";
 import {REGION, STATUS, SETTLEMENT, OWNERSHIP, ACCESS, KELIM, FILTER, RENOVATED_WITHIN, RENOVATOR, OTZAR, yesNo, good, label} from "../labels.js";
 
-let host, ctx, quick = "", region = "", council = "", status = "";
+let host, ctx, quick = "", region = "", council = "", status = "", view = localStorage.getItem("live.mview") || "cards", shownCards = 60, q = "";
 
 const DAY = 864e5;
 const QUICK = [
@@ -53,7 +53,7 @@ export function update() { const y = scrollY; draw(); scrollTo(0, y); }
 
 const certBadge = (m) => {
   const s = certStatus(m);
-  return badge(`${CERT_LABEL[s]}${m.certificateExpiry instanceof Date ? " · " + fmtDay(m.certificateExpiry) : ""}`, {valid: "ok", expiring: "warn", expired: "bad", none: "gray"}[s]);
+  return badge(`${CERT_LABEL[s]}${m.certificateExpiry instanceof Date ? " · " + fmtHebShort(m.certificateExpiry) : ""}`, {valid: "ok", expiring: "warn", expired: "bad", none: "gray"}[s]);
 };
 const stateBadge = (m) => badge(mikvehState(m), m.inactive ? "gray" : m.status === "construction" || m.status === "renovation" ? "blue" : "ok");
 
@@ -69,7 +69,7 @@ export function columns(state) {
       {key: "region", label: "אזור", get: (m) => REGION[m.region] || ""},
       {key: "state", label: "מצב", get: mikvehState, html: stateBadge},
       {key: "cert", label: "תעודה", get: (m) => m.certificateExpiry || null, html: certBadge},
-      {key: "lastVisitAt", label: "ביקור אחרון", html: (m) => (m.lastVisitAt ? `${esc(fmtDay(m.lastVisitAt))}<br><small style="color:#8593a3">${esc(m.lastVisitBy || "")}</small>` : `<span style="color:#b52a2a">אין</span>`)},
+      {key: "lastVisitAt", label: "ביקור אחרון", html: (m) => (m.lastVisitAt ? `${esc(fmtHebShort(m.lastVisitAt))}<br><small style="color:#8593a3">${esc(m.lastVisitBy || "")}</small>` : `<span style="color:#b52a2a">אין</span>`)},
       {key: "issues", label: "תקלות פתוחות", num: true, get: (m) => (m.openIssueItems || []).length || m.openIssues || 0, html: (m) => { const n = (m.openIssueItems || []).length || m.openIssues || 0; return n ? badge(n, "warn") : "–"; }},
       {key: "replace", label: "להחלפה", get: (m) => (m.replaceItems || []).map((x) => x.label || itemLabel(x.key)).join(", "),
         html: (m) => (m.replaceItems || []).map((x) => badge(x.label || itemLabel(x.key), x.urgent ? "bad" : "warn")).join(" ")},
@@ -121,7 +121,7 @@ function draw() {
   const councils = [...new Set(state.mikvaot.map((m) => m.councilName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"));
   const fn = QUICK_FN[quick] || (() => true);
   const rows = state.mikvaot.filter((m) => fn(m) && (!region || REGION[m.region] === region) && (!council || m.councilName === council)
-    && (!status || mikvehState(m) === status)).sort((a, b) => String(a.name).localeCompare(String(b.name), "he"));
+    && (!status || mikvehState(m) === status) && matchQ(m)).sort((a, b) => String(a.name).localeCompare(String(b.name), "he"));
   const cols = columns(state);
   host.innerHTML = `<div class="page-title"><h2>מאגר המקוואות</h2><span class="sub">${num(state.mikvaot.length)} מקוואות באפליקציה · מתעדכן בזמן אמת</span></div>
     <div class="filters">
@@ -129,14 +129,25 @@ function draw() {
       <label class="sel"><span>מצב</span><select data-f="status"><option value="">הכול</option>${["פעיל", ...Object.values(STATUS).slice(1), "לא פעיל"].map((s) => `<option ${status === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
       <label class="sel"><span>אזור</span><select data-f="region"><option value="">הכול</option>${regions.map((s) => `<option ${region === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
       <label class="sel"><span>מועצה</span><select data-f="council"><option value="">הכול</option>${councils.map((s) => `<option ${council === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+      <input type="search" class="inp" data-f="q" placeholder="חיפוש: שם, יישוב, מועצה, בלנית, טלפון" value="${esc(q)}" style="min-width:240px">
+      <span class="viewtoggle" role="group" aria-label="תצוגה"><button type="button" data-v="cards" class="${view === "cards" ? "on" : ""}">כרטיסים</button><button type="button" data-v="table" class="${view === "table" ? "on" : ""}">טבלה</button></span>
       ${QUICK_LABEL[quick] && !QUICK.some((q) => q[0] === quick) ? `<span class="badge blue">${esc(QUICK_LABEL[quick])} <button class="x-q" data-q="" style="border:0;background:none">✕</button></span>` : ""}
     </div>`;
-  host.querySelector(".filters").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) { quick = b.dataset.q; history.replaceState(null, "", "#/mikvaot" + (quick ? "/" + quick : "")); draw(); } });
+  host.querySelector(".filters").addEventListener("click", (e) => {
+    const v = e.target.closest("[data-v]");
+    if (v) { view = v.dataset.v; localStorage.setItem("live.mview", view); return draw(); }
+    const b = e.target.closest("[data-q]"); if (b) { quick = b.dataset.q; history.replaceState(null, "", "#/mikvaot" + (quick ? "/" + quick : "")); draw(); } });
   host.querySelector(".filters").addEventListener("change", (e) => {
     const f = e.target.dataset.f;
+    if (f === "q") return;
     if (f === "status") status = e.target.value; if (f === "region") region = e.target.value; if (f === "council") council = e.target.value;
     draw();
   });
+  let timer = 0;
+  const qi = host.querySelector("[data-f=q]");
+  qi.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { q = qi.value.trim(); shownCards = 60; draw(); const n = host.querySelector("[data-f=q]"); n.focus(); n.setSelectionRange(q.length, q.length); }, 250); });
+  host.insertAdjacentHTML("beforeend", `<p class="sub" style="margin:-4px 2px 10px;color:#5B6B7C"><b>${num(rows.length)}</b> מקוואות · <b>${num(rows.filter((m) => m.supervised !== false && listedAsActive(m)).length)}</b> בפיקוח · <b>${num(rows.filter((m) => listedAsActive(m) && m.supervised !== false && certStatus(m) === "expired").length)}</b> עם תעודה שפג תוקפה</p>`);
+  if (view === "cards") return drawCards(rows, cols);
   const card = document.createElement("section");
   card.className = "card wide";
   card.appendChild(dataTable({columns: cols.view, rows}, {
@@ -151,4 +162,41 @@ function draw() {
     exportXlsx(`מאגר המקוואות – מלא`, [{name: "מקוואות", columns: cols.full, rows}]);
   });
   host.appendChild(card);
+}
+
+function matchQ(m) {
+  if (!q) return true;
+  const t = q.toLowerCase();
+  return [m.name, m.city, m.address, m.councilName, m.balanitName, m.balanitPhone, m.mikvehPhone, m.councilContactName, m.code]
+    .some((x) => String(x || "").toLowerCase().includes(t));
+}
+
+const CERT_COLOR = {valid: "#2E7D46", expiring: "#B7791F", expired: "#C0392B", none: "#B8C2CC"};
+function drawCards(rows, cols) {
+  const tasks = new Map();
+  for (const t of ctx.state.tasks) if (t.status !== "done") tasks.set(t.mikvehId, (tasks.get(t.mikvehId) || 0) + 1);
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="ghost" data-full>⬇ ייצוא לאקסל (כל השדות)</button></div>
+    <div class="mcards">${rows.slice(0, shownCards).map((m) => {
+      const cs = certStatus(m);
+      const issues = (m.openIssueItems || []).length || m.openIssues || 0;
+      const urgent = (m.replaceItems || []).some((x) => x.urgent);
+      const nt = tasks.get(m.id) || 0;
+      return `<article class="mcard" data-id="${esc(m.id)}" style="--c:${m.inactive ? "#B8C2CC" : CERT_COLOR[cs]}" tabindex="0">
+        <h4>${esc(m.name)}</h4><div class="where">${esc([m.councilName, REGION[m.region], m.city !== m.name ? m.city : ""].filter(Boolean).join(" · "))}</div>
+        <div class="tags">${m.inactive ? badge("לא פעיל", "gray") : m.status === "construction" || m.status === "renovation" ? badge(mikvehState(m), "blue") : ""}
+          ${badge(m.supervised === false ? "לא בפיקוח" : "בפיקוח", m.supervised === false ? "gray" : "blue")}
+          ${urgent ? badge("■ דחוף", "bad") : (m.replaceItems || []).length ? badge("אוצר להחלפה", "warn") : ""}
+          ${issues ? badge(`▲ ${issues} תקלות`, "warn") : ""}${nt ? badge(`${nt} משימות`, "warn") : ""}</div>
+        <dl><div><dt>תעודה</dt><dd style="color:${cs === "expired" ? "#A32A1E" : "inherit"}">${m.supervised === false ? "אינו בפיקוח" : m.certificateExpiry ? esc(fmtHebMonth(m.certificateExpiry)) : "—"}</dd></div>
+          <div><dt>ביקור אחרון</dt><dd>${m.lastVisitAt ? esc(fmtHebShort(m.lastVisitAt)) : "—"}</dd></div>
+          <div><dt>בלנית</dt><dd>${esc(m.balanitName || "—")}</dd></div></dl></article>`; }).join("")}</div>
+    ${rows.length > shownCards ? `<p style="text-align:center"><button type="button" class="ghost" data-more>הצגת עוד (${num(rows.length - shownCards)})</button></p>` : ""}`;
+  wrap.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-more]")) { shownCards += 120; return draw(); }
+    if (e.target.closest("[data-full]")) { const {exportXlsx} = await import("../ui.js"); return exportXlsx("מאגר המקוואות – מלא", [{name: "מקוואות", columns: cols.full, rows}]); }
+    const c = e.target.closest(".mcard"); if (c) ctx.openMikveh(c.dataset.id);
+  });
+  wrap.addEventListener("keydown", (e) => { const c = e.target.closest(".mcard"); if (c && e.key === "Enter") ctx.openMikveh(c.dataset.id); });
+  host.appendChild(wrap);
 }

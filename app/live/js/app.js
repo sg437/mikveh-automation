@@ -1,8 +1,8 @@
 /** מרכז הנתונים: מסך כניסה, תפריט, ניתוב בין המסכים ועדכון חי. */
 import {state, start, onChange, signIn, signOut} from "./data.js";
-import {buildEvents} from "./model.js";
+import {buildEvents, fmtHebShort, dayStart, listedAsActive, certStatus, DAY_NAMES, weekday, ilParts} from "./model.js";
 import {ROLE} from "./labels.js";
-import {esc, $, ago} from "./ui.js";
+import {esc, $, ago, icon, num} from "./ui.js";
 import {hideTip} from "./charts.js";
 import * as dash from "./views/dash.js";
 import * as workers from "./views/workers.js";
@@ -13,13 +13,27 @@ import * as reports from "./views/reports.js";
 import {openMikveh} from "./views/mikveh-card.js";
 
 const VIEWS = [
-  ["dash", "לוח חי", dash],
-  ["workers", "עובדים ורבנים", workers],
-  ["mikvaot", "מאגר המקוואות", mikvaot],
-  ["map", "מפה", map],
-  ["chat", "דיונים", chat],
-  ["reports", "דוחות וייצוא", reports],
+  ["dash", "דף הבית", dash, "visit"],
+  ["mikvaot", "מאגר המקוואות", mikvaot, "otzar"],
+  ["workers", "עובדים ורבנים", workers, "people"],
+  ["map", "מפה", map, "map"],
+  ["chat", "דיונים", chat, "chat"],
+  ["reports", "דוחות וייצוא", reports, "total"],
 ];
+/** המספרים שליד כל פריט בתפריט. */
+function navCounts() {
+  const today = dayStart(new Date());
+  return {
+    mikvaot: num(state.mikvaot.length),
+    workers: num(state.users.filter((u) => u.active !== false && u.role !== "contractor").length),
+    chat: num(state.chat.filter((c) => c.createdAt >= today).length),
+    map: num(state.mikvaot.filter((m) => m.lat != null || m.geoLat != null).length),
+  };
+}
+function paintNav() {
+  const n = navCounts();
+  document.querySelectorAll("[data-n]").forEach((el) => { el.textContent = n[el.dataset.n] ?? ""; el.hidden = !n[el.dataset.n]; });
+}
 
 // ---------- המודל המחושב (מחושב מחדש רק כשהנתונים השתנו) ----------
 let version = 0, cached = null, cachedAt = -1;
@@ -61,26 +75,40 @@ function renderMode() {
 
 function buildShell() {
   shellBuilt = true;
+  const now = new Date();
+  const navLinks = VIEWS.map(([k, l, , ic]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span><span class="n" data-n="${k}"></span></a>`).join("");
+  const p = ilParts(now);
   root.innerHTML = `
     <header class="top">
-      <h1>מרכז הנתונים<small>פיקוח מקוואות</small></h1>
+      <h1><b>טהרת המשפחה</b> · מרכז הנתונים<small>פיקוח מקוואות – הכול חי מהאפליקציה</small></h1>
       <nav aria-label="מסכים">${VIEWS.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join("")}</nav>
+      <span class="grow"></span>
+      <span class="today">היום: ${esc(fmtHebShort(now))} · ${String(p.d).padStart(2, "0")}.${String(p.m).padStart(2, "0")}.${p.y}</span>
       <span class="live-dot" title="מחובר בזמן אמת למסד הנתונים של האפליקציה"><i></i><span id="upd">חי</span></span>
-      <span class="me">${esc(state.me.name)} · ${esc(ROLE[state.me.role] || "")}</span>
+      <span class="me"><span class="avatar">${esc((state.me.name || "?").trim().charAt(0))}</span><span>${esc(state.me.name)} <small style="opacity:.75">(${esc(ROLE[state.me.role] || "")})</small></span></span>
       <button class="btn-out" id="out">${state.demo ? "יציאה מההדגמה" : "יציאה"}</button>
     </header>
-    ${state.demo ? `<div class="banner" style="margin:12px 16px 0">מצב הדגמה – הנתונים כאן מדומים.${state.notConfigured
-      ? " החיבור לאפליקציה יופעל אחרי שיוזנו פרטי ה-Web App של Firebase בקובץ live/js/config.js." : ""}</div>` : ""}
-    <div id="err"></div>
-    <main id="main"></main>`;
+    <div class="layout">
+      <aside class="side" aria-label="תפריט">${navLinks}
+        <div class="grp">מקורות</div>
+        <a href="../" target="_blank" rel="noopener">${icon("chat")}<span>דיווחי וואטסאפ (המערכת הקיימת)</span></a>
+      </aside>
+      <main id="main-wrap" style="flex:1;min-width:0">
+        ${state.demo ? `<div class="banner" style="margin:12px 16px 0">מצב הדגמה – הנתונים כאן מדומים.${state.notConfigured
+          ? " החיבור לאפליקציה יופעל אחרי שיוזנו פרטי ה-Web App של Firebase בקובץ live/js/config.js." : ""}</div>` : ""}
+        <div id="err"></div>
+        <div id="main" style="padding:16px 18px 60px;max-width:1500px;margin:0 auto"></div>
+      </main>
+    </div>`;
   $("#out").onclick = signOut;
+  paintNav();
   setInterval(() => { const u = $("#upd"); if (u && state.updatedAt) u.textContent = `עודכן ${ago(state.updatedAt)}`; }, 15000);
 }
 
 function route() {
   const [, key = "dash", ...rest] = (location.hash || "#/dash").split("/");
   const v = VIEWS.find((x) => x[0] === key) || VIEWS[0];
-  document.querySelectorAll(".top nav a").forEach((a) => a.classList.toggle("on", a.dataset.k === v[0]));
+  document.querySelectorAll(".top nav a, .side a[data-k]").forEach((a) => a.classList.toggle("on", a.dataset.k === v[0]));
   const arg = rest.map(decodeURIComponent).join("/");
   const routeKey = v[0] + "/" + arg;
   if (routeKey === currentKey && current) return;
@@ -100,6 +128,7 @@ onChange((what) => {
   if (state.mode !== "ready" || !shellBuilt) return renderMode();
   const u = $("#upd"); if (u) u.textContent = "עודכן עכשיו";
   const e = $("#err"); if (e) e.innerHTML = state.error ? `<div class="banner err" style="margin:12px 16px 0">${esc(state.error)}</div>` : "";
+  paintNav();
   if (current && current.update) current.update(ctx, what);
   document.dispatchEvent(new CustomEvent("live-data", {detail: what}));
 });
