@@ -208,5 +208,6 @@ async function startDemo(notConfigured) {
   for (const k of ["users", "mikvaot", "visits", "tasks", "renewals", "chat", "approvals"]) state.loaded[k] = true;
   setMode("ready");
   // "עדכונים חיים" גם בהדגמה: מדי פעם נכנס ביקור חדש
-  setInterval(() => { demo.tick(state); emit("visits"); }, 20000);
+  const tick = () => emit(demo.tick(state));
+  setTimeout(() => { tick(); setInterval(tick, 15000); }, 6000);
 }

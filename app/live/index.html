@@ -8,6 +8,9 @@
 <title>מרכז הנתונים – פיקוח מקוואות</title>
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="מרכז הנתונים">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{
@@ -296,6 +299,54 @@ tr.dim td{color:var(--ink-3)}
   #main{padding:10px!important}
   .k-value{font-size:24px}
 }
+
+/* ---- הודעות קופצות, פעמון עדכונים, התקנה ועדכון גרסה ---- */
+.toasts{position:fixed;bottom:16px;left:16px;z-index:300;display:flex;flex-direction:column-reverse;gap:8px;width:min(360px,calc(100vw - 32px));pointer-events:none}
+.toast{pointer-events:auto;display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(16,40,60,.22);border-right:5px solid var(--c,#257de0);cursor:pointer;animation:tin .35s cubic-bezier(.2,.9,.3,1.2)}
+.toast.out{animation:tout .3s forwards}
+.toast .t-ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c,#257de0) 14%,#fff);color:var(--c,#257de0)}
+.toast .t-ic svg{width:18px;height:18px}
+.toast .t-tx{flex:1;min-width:0}
+.toast .t-tx b{display:block;font-size:13px;color:var(--ink,#1d2b36)}
+.toast .t-tx span{display:block;font-size:12.5px;color:#4b5b68;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.toast .t-tx small{font-size:11px;color:#8494a0}
+.toast .t-x{flex:none;border:0;background:none;color:#8494a0;font-size:18px;line-height:1;padding:0 2px;cursor:pointer}
+.toast.upd{--c:#f2a600;cursor:default}
+.toast.upd .t-act{margin-top:6px;display:flex;gap:6px}
+.toast.upd .t-act button{border:0;border-radius:8px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer;background:var(--brand,#123C5A);color:#fff}
+.toast.upd .t-act button.ghost2{background:#eef2f5;color:#33444f}
+@keyframes tin{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateX(-30px)}}
+.top .hbtn{position:relative;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:8px;padding:4px 9px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:inherit;font-size:12.5px}
+.top .hbtn svg{width:17px;height:17px}
+.top .hbtn:hover{background:rgba(255,255,255,.16)}
+.top .hbtn[hidden],.top .hbtn .cnt[hidden]{display:none}
+.top .hbtn .cnt{position:absolute;top:-6px;left:-6px;min-width:18px;height:18px;border-radius:9px;background:#ec4647;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 4px;box-shadow:0 0 0 2px var(--brand,#123C5A)}
+.top .hbtn.ringing svg{animation:bell .9s ease}
+@keyframes bell{0%,100%{transform:rotate(0)}20%{transform:rotate(18deg)}40%{transform:rotate(-14deg)}60%{transform:rotate(9deg)}80%{transform:rotate(-5deg)}}
+.newspanel{position:fixed;top:66px;left:12px;z-index:260;width:min(380px,calc(100vw - 24px));max-height:70vh;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 12px 36px rgba(16,40,60,.25);overflow:hidden}
+.newspanel header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #e6ebef;font-weight:700}
+.newspanel header .grow{flex:1}
+.newspanel header>span{white-space:nowrap}
+.newspanel header button{white-space:nowrap;border:0;background:#eef2f5;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+.newspanel .list{overflow:auto}
+.newspanel .it{display:flex;gap:10px;padding:9px 14px;border-bottom:1px solid #f0f3f5;cursor:pointer}
+.newspanel .it:hover{background:#f6f9fb}
+.newspanel .it.unread{background:#f2f8ff}
+.newspanel .it .t-ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}
+.newspanel .it .t-ic svg{width:16px;height:16px}
+.newspanel .it b{display:block;font-size:13px}
+.newspanel .it span{display:block;font-size:12px;color:#4b5b68}
+.newspanel .it small{font-size:11px;color:#8494a0}
+.newspanel .empty{padding:26px 14px;text-align:center;color:#8494a0;font-size:13px}
+.flash{animation:flash 1.6s ease}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(242,166,0,.0)}25%{box-shadow:0 0 0 4px rgba(242,166,0,.55)}100%{box-shadow:0 0 0 0 rgba(242,166,0,0)}}
+.installtip{position:fixed;inset:0;z-index:320;background:rgba(10,25,40,.45);display:grid;place-items:center;padding:16px}
+.installtip .box{background:#fff;border-radius:14px;padding:18px 20px;max-width:380px;line-height:1.7;font-size:14px}
+.installtip .box h3{margin:0 0 8px;font-size:16px}
+.installtip .box button{margin-top:10px;border:0;border-radius:8px;padding:6px 14px;background:var(--brand,#123C5A);color:#fff;font:inherit;cursor:pointer}
+@media (max-width:900px){.top .hbtn .lbl{display:none}}
+@media print{.toasts,.newspanel{display:none!important}}
 @media print{.top,.filters,.tools,.dt-bar{display:none!important}.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}}
 @media (forced-colors:active){.meter span,.legend i,.feed .dot{forced-color-adjust:none}}
 </style>
@@ -304,7 +355,7 @@ tr.dim td{color:var(--ink-3)}
 <div id="root"><div class="gate"><div class="box"><div class="spin"></div><p>טוען…</p></div></div></div>
 <script type="module" src="js/app.js"></script>
 <script>
-// עובד רקע נפרד לתיקייה הזו בלבד: רק עובר לרשת (בלי מטמון), כדי שהעובד הישן של האתר לא יגיש גרסה ישנה
+// עובד רקע נפרד לתיקייה הזו בלבד: תמיד מהרשת (בלי מטמון), ומאפשר התקנה כאפליקציה
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", {scope: "./"}).catch(function () {});
 </script>
 </body>

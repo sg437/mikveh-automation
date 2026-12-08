@@ -11,6 +11,7 @@ import * as map from "./views/map.js";
 import * as chat from "./views/chat.js";
 import * as reports from "./views/reports.js";
 import {openMikveh} from "./views/mikveh-card.js";
+import {onData, headerButtons, initNews} from "./news.js";
 
 const VIEWS = [
   ["dash", "דף הבית", dash, "visit"],
@@ -84,6 +85,7 @@ function buildShell() {
       <nav aria-label="מסכים">${VIEWS.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join("")}</nav>
       <span class="grow"></span>
       <span class="today">היום: ${esc(fmtHebShort(now))} · ${String(p.d).padStart(2, "0")}.${String(p.m).padStart(2, "0")}.${p.y}</span>
+      ${headerButtons()}
       <span class="live-dot" title="מחובר בזמן אמת למסד הנתונים של האפליקציה"><i></i><span id="upd">חי</span></span>
       <span class="me"><span class="avatar">${esc((state.me.name || "?").trim().charAt(0))}</span><span>${esc(state.me.name)} <small style="opacity:.75">(${esc(ROLE[state.me.role] || "")})</small></span></span>
       <button class="btn-out" id="out">${state.demo ? "יציאה מההדגמה" : "יציאה"}</button>
@@ -101,6 +103,7 @@ function buildShell() {
       </main>
     </div>`;
   $("#out").onclick = signOut;
+  initNews(ctx);
   paintNav();
   setInterval(() => { const u = $("#upd"); if (u && state.updatedAt) u.textContent = `עודכן ${ago(state.updatedAt)}`; }, 15000);
 }
@@ -131,6 +134,7 @@ onChange((what) => {
   paintNav();
   if (current && current.update) current.update(ctx, what);
   document.dispatchEvent(new CustomEvent("live-data", {detail: what}));
+  onData();
 });
 addEventListener("hashchange", () => { if (shellBuilt) route(); });
 start();
