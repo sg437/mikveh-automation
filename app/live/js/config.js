@@ -6,15 +6,15 @@
  * אלה מזהים ציבוריים ולא סודות: ההגנה היא כללי האבטחה של Firestore – רק משתמש פעיל באפליקציה
  * (לא קבלן) רואה נתונים, בדיוק כמו באפליקציה עצמה.
  *
- * כל עוד apiKey ריק, האתר פותח מצב הדגמה עם נתונים מדומים.
+ * מצב הדגמה עם נתונים מדומים: ?demo=1 בכתובת (או כש-apiKey ריק).
  */
 export const FIREBASE = {
-  apiKey: "",
+  apiKey: "AIzaSyDnba4QHqMoiIDUUjDi8xeoRDWwqwG5vu8",
   authDomain: "mikvaot-taharat.firebaseapp.com",
   projectId: "mikvaot-taharat",
   storageBucket: "mikvaot-taharat.firebasestorage.app",
   messagingSenderId: "980893610237",
-  appId: "",
+  appId: "1:980893610237:web:ce9baf065778d359870e94",
 };
 
 /** גרסת ה-SDK של Firebase שנטענת מה-CDN. */
