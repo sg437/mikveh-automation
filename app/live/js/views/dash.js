@@ -1,9 +1,9 @@
 /** הלוח החי: מדדים, גרפים ופיד פעילות – הכול מתעדכן ברגע שמשהו משתנה באפליקציה. */
 import {aggregate, dailySeries, groupBy, totalOf, catSum, activeCount, change, mikvaotStats, CERT_LABEL, inRange,
-  DAY_NAMES, IN_TOTAL, ilParts, weekday, fmtDay} from "../model.js";
+  DAY_NAMES, IN_TOTAL, ilParts, weekday, fmtDay, fmtHeb, fmtHebShort, fmtHebMonth, range, certStatus, listedAsActive, hebParts, gem} from "../model.js";
 import {hbars, stacked, lines, heatmap, meter, legend, STATUS_COLOR, PALETTE} from "../charts.js";
-import {filterBar, selectPref, kpi, chartCard, currentRange, prefs, esc, $, $$, num} from "../ui.js";
-import {GROUPS, placeFilter, bucketRows, feedItem, CAT_LABEL} from "./common.js";
+import {filterBar, selectPref, kpi, chartCard, currentRange, prefs, esc, $, $$, num, icon, ago} from "../ui.js";
+import {GROUPS, placeFilter, bucketRows, feedItem, CAT_LABEL, CAT_COLOR} from "./common.js";
 import {REGION} from "../labels.js";
 
 let host, ctx, cards = [], seen = new Set(), firstFeed = true;
@@ -25,7 +25,9 @@ function draw(isUpdate = false) {
   const ms = mikvaotStats(state.mikvaot.filter((m) => (!prefs.region || REGION[m.region] === prefs.region) && (!prefs.council || m.councilName === prefs.council)));
   const councils = [...new Set(state.mikvaot.map((m) => m.councilName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"));
 
-  host.innerHTML = `<div class="page-title"><h2>לוח חי</h2><span class="sub">כל הפעילות מהאפליקציה – ${esc(r.label)}</span></div>`;
+  host.innerHTML = "";
+  host.appendChild(overview(model, ms));
+  host.insertAdjacentHTML("beforeend", `<div class="section-title"><h2>ניתוח לפי תקופה</h2><span>${esc(r.label)} · הכול מתעדכן בזמן אמת</span></div>`);
   host.appendChild(filterBar(() => draw(), selectPref("region", "אזור", Object.values(REGION)) + selectPref("council", "מועצה", councils)));
 
   const tot = totalOf(stats), ptot = totalOf(prev);
@@ -34,19 +36,16 @@ function draw(isUpdate = false) {
   const k = document.createElement("div");
   k.className = "kpis";
   k.innerHTML = [
-    kpi({label: "סה\"כ פעולות בשטח", value: tot, ch: change(tot, ptot), series: series(), color: PALETTE[0], note: `מול ${num(ptot)}`}),
-    kpi({label: "ביקורים", value: catSum(stats, "visit"), ch: change(catSum(stats, "visit"), catSum(prev, "visit")), series: series("visit"), color: PALETTE[0],
+    kpi({ic: "total", label: "סה\"כ פעולות בשטח", value: tot, ch: change(tot, ptot), series: series(), color: PALETTE[0], note: `מול ${num(ptot)}`}),
+    kpi({ic: "visit", label: "ביקורים", value: catSum(stats, "visit"), ch: change(catSum(stats, "visit"), catSum(prev, "visit")), series: series("visit"), color: PALETTE[0],
       note: `${num(catSum(stats, "supervision"))} מהם פיקוח`}),
-    kpi({label: "חידושי תעודה", value: catSum(stats, "renewal"), ch: change(catSum(stats, "renewal"), catSum(prev, "renewal")), series: series("renewal"), color: PALETTE[1]}),
-    kpi({label: "תקלות שטופלו", value: catSum(stats, "fix"), ch: change(catSum(stats, "fix"), catSum(prev, "fix")), series: series("fix"), color: PALETTE[4],
+    kpi({ic: "renewal", label: "חידושי תעודה", value: catSum(stats, "renewal"), ch: change(catSum(stats, "renewal"), catSum(prev, "renewal")), series: series("renewal"), color: PALETTE[1]}),
+    kpi({ic: "fix", label: "תקלות שטופלו", value: catSum(stats, "fix"), ch: change(catSum(stats, "fix"), catSum(prev, "fix")), series: series("fix"), color: PALETTE[4],
       note: `${num(catSum(stats, "issue"))} דווחו`}),
-    kpi({label: "החלפה / זריעה לאוצר", value: catSum(stats, "replace") + catSum(stats, "zria"),
+    kpi({ic: "otzar", label: "החלפה / זריעה לאוצר", value: catSum(stats, "replace") + catSum(stats, "zria"),
       ch: change(catSum(stats, "replace") + catSum(stats, "zria"), catSum(prev, "replace") + catSum(prev, "zria")), color: PALETTE[2]}),
-    kpi({label: "אישורי שלבי פיקוח (רבנים)", value: catSum(stats, "approval"), ch: change(catSum(stats, "approval"), catSum(prev, "approval")), color: PALETTE[6]}),
-    kpi({label: "פעילים בשטח", value: activeCount(stats), ch: change(activeCount(stats), activeCount(prev)), note: `מתוך ${num(staffCount)} אנשי צוות`, onClick: "#/workers"}),
-    kpi({label: "תקלות פתוחות עכשיו", value: ms.openIssues, note: `ב-${num(ms.withIssues)} מקוואות`, status: ms.openIssues ? "warn" : "ok", onClick: "#/mikvaot/issues"}),
-    kpi({label: "תעודות שפג תוקפן", value: ms.cert.expired, note: `${num(ms.cert.expiring)} יפוגו תוך 30 יום`, status: ms.cert.expired ? "bad" : "ok", onClick: "#/mikvaot/cert"}),
-    kpi({label: "אוצרות להחלפה", value: ms.replace, note: `${num(ms.urgentReplace)} מקוואות דחוף`, status: ms.urgentReplace ? "bad" : ms.replace ? "warn" : "ok", onClick: "#/mikvaot/replace"}),
+    kpi({ic: "approval", label: "אישורי שלבי פיקוח (רבנים)", value: catSum(stats, "approval"), ch: change(catSum(stats, "approval"), catSum(prev, "approval")), color: PALETTE[6]}),
+    kpi({ic: "people", color: "#6E3369", label: "פעילים בשטח", value: activeCount(stats), ch: change(activeCount(stats), activeCount(prev)), note: `מתוך ${num(staffCount)} אנשי צוות`, onClick: "#/workers"}),
   ].join("");
   k.addEventListener("click", (e) => { const t = e.target.closest("[data-go]"); if (t) ctx.go(t.dataset.go); });
   host.appendChild(k);
@@ -68,7 +67,7 @@ function draw(isUpdate = false) {
   const n = Math.max(daily.length, prevDaily.length);
   const nowIdx = daily.length;
   const cur = cum(daily), pre = cum(prevDaily);
-  const xs = Array.from({length: n}, (_, i) => (daily[i] ? daily[i].key.slice(8) + "/" + daily[i].key.slice(5, 7) : `+${i + 1}`));
+  const xs = Array.from({length: n}, (_, i) => (daily[i] ? fmtHeb(new Date(daily[i].date), false) : `+${i + 1}`));
   add(chartCard(`מצטבר: ${r.label} מול ${r.prevLabel}`, (p) => lines(p, xs, [
     {label: r.label, values: Array.from({length: n}, (_, i) => (i < nowIdx ? cur[i] : null)), color: PALETTE[0]},
     {label: r.prevLabel, values: Array.from({length: n}, (_, i) => pre[i] ?? null), color: "#8593a3", dash: true},
@@ -126,16 +125,6 @@ function draw(isUpdate = false) {
     columns: [{key: "d", label: "יום"}, ...hours.map((h) => ({key: "h" + h, label: `${h}:00`, num: true}))],
     rows: grid7.map((row, i) => ({d: DAY_NAMES[i], ...Object.fromEntries(hours.map((h) => ["h" + h, row[h]]))}))}, {wide: false, sub: "פעולות בשטח, שעון ישראל"}));
 
-  // 9. פיד חי
-  const feedCard = document.createElement("section");
-  feedCard.className = "card";
-  const latest = model.events.filter((e) => e.cat !== "supervision" && e.cat !== "followup" && pf(e)).sort((a, b) => b.at - a.at).slice(0, 60);
-  feedCard.innerHTML = `<header><div><h3>פעילות אחרונה</h3><p class="sub">מתעדכן ברגע שמשהו נרשם באפליקציה</p></div></header>
-    <ul class="feed">${latest.map((e) => { const id = `${e.w}|${e.cat}|${+e.at}|${e.mikvehId}`; const isNew = !firstFeed && !seen.has(id); seen.add(id);
-      return feedItem(e, model.workers.get(e.w), isNew); }).join("")}</ul>`;
-  firstFeed = false;
-  feedCard.addEventListener("click", (e) => { const a = e.target.closest("[data-mk]"); if (a) { e.preventDefault(); ctx.openMikveh(a.dataset.mk); } });
-  grid.appendChild(feedCard);
   if (isUpdate) scrollTo(0, y);
 }
 
@@ -143,3 +132,78 @@ function topLabels(s) {
   return Object.entries(s.labels).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([l, n]) => `${l}: ${n}`).join(" · ");
 }
 const VISIT_AGE = {month: "בחודש האחרון", quarter: "1–3 חודשים", year: "3–12 חודשים", older: "יותר משנה", never: "אין ביקור"};
+
+// ---------- תמונת מצב (לא תלויה בטווח) ----------
+
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+function stateCard({c, ic, label, value, sub, ring = null, go = ""}) {
+  return `<div class="kpi ${go ? "click" : ""}" style="--c:${c}" ${go ? `data-go="${esc(go)}" tabindex="0"` : ""}>
+    <div class="k-top"><span class="k-ic">${icon(ic)}</span>${ring != null ? `<span class="ring" style="margin-inline-start:auto;--p:${ring}" data-p="${ring}" title="${ring}%"></span>` : ""}</div>
+    <div class="k-value">${num(value)}</div><div class="k-label">${esc(label)}</div><div class="k-foot">${esc(sub)}</div></div>`;
+}
+
+function overview(model, ms) {
+  const {state} = ctx;
+  const now = new Date();
+  const wrap = document.createElement("div");
+  const first = (state.me.name || "").split(" ")[0];
+  const hm = range("hmonth", now);
+  const mStats = aggregate(model, hm);
+  const mc = (k) => mStats.reduce((n, s2) => n + s2.counts[k], 0);
+  const openTasks = state.tasks.filter((t) => t.status !== "done").length;
+  const urgentTasks = state.tasks.filter((t) => t.status !== "done" && t.urgency === 1).length;
+  const pending = state.approvals.filter((a) => a.status === "pending").length;
+  const recentVisit = ms.lastVisit.month + ms.lastVisit.quarter;
+  const validish = ms.cert.valid + ms.cert.expiring;
+  const chatToday = state.chat.filter((c) => c.createdAt && now - c.createdAt < 86400e3).length;
+  const soon = state.mikvaot.filter((m) => listedAsActive(m) && m.supervised !== false && m.certificateExpiry instanceof Date
+      && m.certificateExpiry - now < 45 * 86400e3 && m.certificateExpiry - now > -30 * 86400e3)
+    .sort((a, b) => a.certificateExpiry - b.certificateExpiry);
+  const latest = model.events.filter((e) => e.cat !== "supervision" && e.cat !== "followup").sort((a, b) => b.at - a.at).slice(0, 9);
+  wrap.innerHTML = `
+    <div class="hello"><div><h2>טהרת המשפחה · <b>מרכז הנתונים</b></h2>
+      <p>שלום ${esc(first)}. תמונת מצב חיה של כל המקוואות – ישירות מהאפליקציה.</p></div>
+      <div class="datepill">היום <b>${esc(fmtHebShort(now))}</b> · ${esc(fmtDay(now).replace(/\//g, "."))}</div></div>
+    <div class="kpis">
+      ${stateCard({c: "#123C5A", ic: "build", label: "מקוואות בפיקוח", value: ms.supervised, sub: `מתוך ${num(ms.total)} מקוואות במאגר`, ring: pct(ms.supervised, ms.total), go: "#/mikvaot/active"})}
+      ${stateCard({c: "#B7791F", ic: "cert", label: "עם תעודת כשרות בתוקף", value: validish, sub: `${num(ms.cert.expired)} פג תוקף · ${num(ms.cert.expiring)} פוגות בקרוב`, ring: pct(validish, ms.supervised), go: "#/mikvaot/cert-expired"})}
+      ${stateCard({c: "#2E7D46", ic: "visit", label: "ביקור ב-3 החודשים האחרונים", value: recentVisit, sub: `${num(ms.lastVisit.never + ms.lastVisit.older + ms.lastVisit.year)} מקוואות בלי ביקור מעל 3 חודשים`, ring: pct(recentVisit, ms.supervised), go: "#/mikvaot/visit-old"})}
+      ${stateCard({c: "#1F5F8B", ic: "otzar", label: "אוצרות להחלפה", value: ms.replace, sub: `${num(ms.urgentReplace)} מקוואות דחוף`, go: "#/mikvaot/replace"})}
+      ${stateCard({c: "#6E3369", ic: "renewal", label: `חידושי תעודה ב${hm.label}`, value: mc("renewal"), sub: `${num(mc("visit"))} ביקורים · ${num(mc("fix"))} טיפולים`, go: "#/reports"})}
+      ${stateCard({c: "#C0392B", ic: "alert", label: "תקלות פתוחות", value: ms.openIssues, sub: `ב-${num(ms.withIssues)} מקוואות`, go: "#/mikvaot/issues"})}
+    </div>
+    <div class="quick">
+      <a href="#/mikvaot/cert-expired" style="--c:#B7791F">${icon("cert")}תעודות לחידוש<span class="n bad">${num(ms.cert.expired + ms.cert.expiring)}</span></a>
+      <a href="#/mikvaot/issues" style="--c:#C0392B">${icon("alert")}תקלות פתוחות<span class="n warn">${num(ms.openIssues)}</span></a>
+      <a href="#/mikvaot/replace" style="--c:#1F5F8B">${icon("otzar")}אוצרות להחלפה<span class="n">${num(ms.replace)}</span></a>
+      <a href="#/reports" style="--c:#2E7D46">${icon("task")}משימות פתוחות<span class="n ${urgentTasks ? "warn" : ""}">${num(openTasks)}</span></a>
+      <a href="#/mikvaot/project" style="--c:#6E3369">${icon("build")}בבנייה / בשיפוץ<span class="n">${num(ms.construction + ms.renovation)}</span>${pending ? `<span class="n warn" title="בקשות אישור ממתינות">${num(pending)} ממתינות</span>` : ""}</a>
+      <a href="#/chat" style="--c:#123C5A">${icon("chat")}דיונים<span class="n">${num(chatToday)} היום</span></a>
+    </div>
+    <div class="lists">
+      <section class="card"><header><h3>פעילות אחרונה</h3></header>
+        <ul class="rows">${latest.map((e) => { const w = model.workers.get(e.w) || {};
+          return `<li style="--c:${CAT_COLOR[e.cat] || "#1F5F8B"}">${icon(CAT_ICON[e.cat] || "visit")}<div class="t"><b>${esc(e.mikveh || w.name || "")}</b> · ${esc(e.label)}
+            <small>${esc(w.name || "")}${e.detail ? " · " + esc(e.detail.slice(0, 70)) : ""}</small></div><span class="d" title="${esc(fmtDay(e.at))}">${esc(fmtHebShort(e.at))}<br>${esc(ago(e.at))}</span></li>`; }).join("") || `<li class="empty">אין פעילות</li>`}</ul>
+        <a class="linkbtn" href="#/workers">לכל הפעילות לפי עובד</a></section>
+      <section class="card"><header><h3>תעודות שפגות ב-45 הימים הקרובים</h3></header>
+        <ul class="rows">${soon.slice(0, 9).map((m) => `<li style="--c:${m.certificateExpiry < now ? "#C0392B" : "#B7791F"}">${icon("cert")}
+          <div class="t"><a href="#" data-mk="${esc(m.id)}"><b>${esc(m.name)}</b></a> · ${esc(m.councilName || m.city || "")}
+          <small>${m.certificateExpiry < now ? "פג" : "יפוג"} ב-${esc(fmtHebShort(m.certificateExpiry))} · ${esc(fmtDay(m.certificateExpiry))}</small></div>
+          <span class="badge ${m.certificateExpiry < now ? "bad" : "warn"}">${m.certificateExpiry < now ? "פג" : "בקרוב"}</span></li>`).join("") || `<li class="empty">אין</li>`}</ul>
+        ${soon.length > 9 ? `<a class="linkbtn" href="#/mikvaot/cert-expiring">לכל ${num(soon.length)} התעודות</a>` : ""}</section>
+      <section class="card"><header><h3>החודש – ${esc(hm.label)}</h3></header>
+        <ul class="rows">${[["renewal", "קיבלו תעודה"], ["replace", "החלפת אוצרות"], ["zria", "זריעה לאוצר"], ["fix", "תקלות שטופלו"], ["visit", "ביקורים"],
+          ["supervision", "ביקורי פיקוח"], ["task", "משימות שבוצעו"], ["approval", "אישורי שלבי פיקוח"]].map(([k, l]) =>
+          `<li style="--c:${CAT_COLOR[k]}">${icon(CAT_ICON[k])}<div class="t">${l}</div><span class="v">${num(mc(k))}</span></li>`).join("")}
+          <li><div class="t"><b>סה"כ פעולות</b></div><span class="v">${num(mStats.reduce((n, s2) => n + s2.total, 0))}</span></li></ul>
+        <a class="linkbtn" href="#/reports">לדוח המלא לאקסל</a></section>
+    </div>`;
+  wrap.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-go]"); if (t) return ctx.go(t.dataset.go);
+    const a = e.target.closest("[data-mk]"); if (a) { e.preventDefault(); ctx.openMikveh(a.dataset.mk); }
+  });
+  return wrap;
+}
+const CAT_ICON = {visit: "visit", supervision: "visit", renewal: "renewal", replace: "otzar", zria: "otzar", fix: "fix", issue: "alert",
+  task: "task", plug: "otzar", approval: "approval", followup: "alert", chat: "chat"};

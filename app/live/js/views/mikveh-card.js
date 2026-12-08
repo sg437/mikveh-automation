@@ -1,5 +1,8 @@
 /** כרטיס מקווה מלא (מגירה): פרטים, מיקום, ביקורים, תקלות, חידושים, משימות, שלבי פיקוח, תמונות ודיונים. */
-import {certStatus, CERT_LABEL, mikvehState, mikvehPoint, otzarotOf, itemLabel, checksText, migrateVisit, fmtDay, fmtDateTime} from "../model.js";
+import {certStatus, CERT_LABEL, mikvehState, mikvehPoint, otzarotOf, itemLabel, checksText, migrateVisit, fmtDay as fmtG, fmtDateTime as fmtGT, fmtHebShort, fmtTime} from "../model.js";
+// תאריכים בכרטיס – עברי, ולידו לועזי
+const fmtDay = (d) => (d ? `${fmtHebShort(d)} (${fmtG(d)})` : "");
+const fmtDateTime = (d) => (d ? `${fmtHebShort(d)} ${fmtTime(d)}` : "");
 import {listenMikveh, state} from "../data.js";
 import {esc, badge, $, num} from "../ui.js";
 import {REGION, SETTLEMENT, OWNERSHIP, ACCESS, KELIM, FILTER, POI, OTZAR, TASK_KIND, URGENCY, APPROVAL, RENOVATED_WITHIN, RENOVATOR,

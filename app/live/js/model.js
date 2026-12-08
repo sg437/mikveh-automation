@@ -33,6 +33,55 @@ export const fmtDateTime = (d) => (d ? `${fmtDay(d)} ${fmtTime(d)}` : "");
 export const dayKey = (d) => { const p = ilParts(d); return `${p.y}-${pad(p.m)}-${pad(p.d)}`; };
 export const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
+
+// ---------- לוח עברי ----------
+
+const hebFmt = new Intl.DateTimeFormat("en-u-ca-hebrew", {timeZone: TZ, year: "numeric", month: "long", day: "numeric"});
+const hebMonthFmt = new Intl.DateTimeFormat("he-u-ca-hebrew", {timeZone: TZ, month: "long"});
+/** {y: 5787, m: "Kislev" (מפתח קבוע), name: "כסלו", d: 28} – לפי שעון ישראל. */
+export function hebParts(date) {
+  const at = new Date(dayStart(date).getTime() + 12 * 3600e3); // אמצע היום, שלא ניפול על גבול
+  const p = Object.fromEntries(hebFmt.formatToParts(at).map((x) => [x.type, x.value]));
+  return {y: +p.year, m: p.month, name: hebMonthFmt.format(at), d: +p.day};
+}
+const GEM = [[400, "ת"], [300, "ש"], [200, "ר"], [100, "ק"], [90, "צ"], [80, "פ"], [70, "ע"], [60, "ס"], [50, "נ"], [40, "מ"], [30, "ל"], [20, "כ"], [10, "י"], [9, "ט"], [8, "ח"], [7, "ז"], [6, "ו"], [5, "ה"], [4, "ד"], [3, "ג"], [2, "ב"], [1, "א"]];
+/** מספר באותיות: 28 ⇠ כ״ח, 15 ⇠ ט״ו, 5787 ⇠ תשפ״ז. */
+export function gem(n) {
+  n = n % 1000;
+  let out = "";
+  while (n > 0) {
+    if (n === 15) { out += "טו"; break; }
+    if (n === 16) { out += "טז"; break; }
+    const [v, l] = GEM.find(([v]) => v <= n);
+    out += l; n -= v;
+  }
+  return out.length > 1 ? `${out.slice(0, -1)}״${out.slice(-1)}` : `${out}׳`;
+}
+export const hebYearName = (y) => gem(y);
+/** "כ״ח כסלו תשפ״ז" */
+export const fmtHeb = (d, withYear = true) => { if (!d) return ""; const h = hebParts(d); return `${gem(h.d)} ${h.name}${withYear ? " " + gem(h.y) : ""}`; };
+/** "כ״ח כסלו פ״ז" – קצר, כמו בתוכנה הישנה. */
+export const fmtHebShort = (d) => { if (!d) return ""; const h = hebParts(d); return `${gem(h.d)} ${h.name} ${gem(h.y % 100)}`; };
+/** "סיון פ״ז" – חודש ושנה. */
+export const fmtHebMonth = (d) => { if (!d) return ""; const h = hebParts(d); return `${h.name} ${gem(h.y % 100)}`; };
+/** תחילת החודש העברי שבו [date]. */
+export const hebMonthStart = (date) => addDays(dayStart(date), -(hebParts(date).d - 1));
+export const hebNextMonth = (start) => hebMonthStart(addDays(start, 30));
+/** א׳ תשרי של השנה העברית שבה [date]. */
+export function hebYearStart(date) {
+  let s = hebMonthStart(date);
+  for (let i = 0; i < 14 && hebParts(s).m !== "Tishri"; i++) s = hebMonthStart(addDays(s, -1));
+  return s;
+}
+export const hebNextYear = (start) => hebYearStart(addDays(start, 390));
+/** החודשים של שנה עברית: [{start, end, name}] */
+export function hebMonthsOf(yearStart) {
+  const end = hebNextYear(yearStart);
+  const out = [];
+  for (let s = yearStart; s < end; s = hebNextMonth(s)) out.push({start: s, end: hebNextMonth(s), name: hebParts(s).name});
+  return out;
+}
+
 const monthStart = (now, back = 0) => {
   const p = ilParts(now);
   const m0 = p.m - 1 - back;
@@ -73,13 +122,41 @@ export function range(preset, now = new Date(), custom = null) {
       r = {from: y, to: now, prev: {from: py, to: new Date(Math.min(py.getTime() + (now - y), y.getTime()))},
         label: `שנת ${p.y}`, prevLabel: `${p.y - 1} (עד אותה נקודה)`}; break;
     }
+    case "hmonth": {
+      const m = hebMonthStart(now);
+      const pm = hebMonthStart(addDays(m, -1));
+      const h = hebParts(m), ph = hebParts(pm);
+      r = {from: m, to: now, prev: {from: pm, to: new Date(Math.min(pm.getTime() + (now - m), m.getTime()))},
+        label: `${h.name} ${gem(h.y)}`, prevLabel: `${ph.name} (עד אותה נקודה)`}; break;
+    }
+    case "hyear": {
+      const y = hebYearStart(now);
+      const py = hebYearStart(addDays(y, -1));
+      r = {from: y, to: now, prev: {from: py, to: new Date(Math.min(py.getTime() + (now - y), y.getTime()))},
+        label: `שנת ${gem(hebParts(y).y)}`, prevLabel: `${gem(hebParts(py).y)} (עד אותה נקודה)`}; break;
+    }
     case "custom": {
       const from = dayStart(custom.from);
       const to = addDays(dayStart(custom.to), 1);
       const len = to - from;
       r = {from, to, prev: shift({from, to}, len), label: `${fmtDay(from)} – ${fmtDay(new Date(to - 1))}`, prevLabel: "התקופה שלפני"}; break;
     }
-    default: { // 7 / 30 / 90 ימים אחרונים
+    default: {
+      // שנה עברית שלמה (hy:5786) או חודש עברי שלם (hm:2026-11-11) – מול השנה / החודש שלפניהם
+      const sp = String(preset);
+      if (sp.startsWith("hy:") || sp.startsWith("hm:")) {
+        const isYear = sp.startsWith("hy:");
+        const anchor = isYear ? yearOfHeb(+sp.slice(3), now) : dayStart(new Date(sp.slice(3) + "T12:00:00Z"));
+        const from = isYear ? anchor : hebMonthStart(anchor);
+        const end = isYear ? hebNextYear(from) : hebNextMonth(from);
+        const pf = isYear ? hebYearStart(addDays(from, -1)) : hebMonthStart(addDays(from, -1));
+        const h = hebParts(from), ph = hebParts(pf);
+        const to = new Date(Math.min(end, now));
+        r = {from, to, prev: {from: pf, to: new Date(Math.min(pf.getTime() + (to - from), from.getTime()))},
+          label: isYear ? `שנת ${gem(h.y)}` : `${h.name} ${gem(h.y)}`,
+          prevLabel: isYear ? `שנת ${gem(ph.y)}` : `${ph.name} ${gem(ph.y)}`}; break;
+      }
+      // 7 / 30 / 90 ימים אחרונים
       const n = Number(String(preset).replace(/\D/g, "")) || 30;
       const from = addDays(tomorrow, -n);
       r = {from, to: now, prev: shift({from, to: now}, n * DAY), label: `${n} ימים אחרונים`, prevLabel: `${n} הימים שלפני`};
@@ -87,6 +164,12 @@ export function range(preset, now = new Date(), custom = null) {
   }
   r.days = Math.max(1, Math.round((dayStart(new Date(r.to - 1)) - dayStart(r.from)) / DAY) + 1);
   return r;
+}
+/** א׳ תשרי של שנה עברית מסוימת (לפי מספר, 5786). */
+function yearOfHeb(y, now) {
+  let s = hebYearStart(now);
+  for (let i = 0; i < 30 && hebParts(s).y > y; i++) s = hebYearStart(addDays(s, -1));
+  return s;
 }
 export const inRange = (d, r) => d instanceof Date && d >= r.from && d < r.to;
 

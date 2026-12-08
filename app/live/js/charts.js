@@ -122,6 +122,7 @@ function clip(s, px) {
  */
 export function stacked(host, rows, series, opts = {}) {
   host.innerHTML = "";
+  if (!rows.some((r) => series.some((se) => r[se.key] > 0))) { host.innerHTML = `<p class="empty">${opts.emptyText || "אין פעילות בטווח הזה"}</p>`; return; }
   const W = Math.max(300, host.clientWidth || 700), H = opts.height || 240;
   const m = {t: 10, r: 8, b: 26, l: 36};
   const s = svg(W, H);
@@ -135,7 +136,7 @@ export function stacked(host, rows, series, opts = {}) {
     s.appendChild(el("line", {x1: m.l, x2: W - m.r, y1: y, y2: y, class: tv ? "grid" : "axis"}));
     s.appendChild(el("text", {x: m.l - 6, y: y + 4, "text-anchor": "end", class: "tick"}, num(tv)));
   }
-  const every = Math.ceil(rows.length / Math.max(1, Math.floor(pw / 58)));
+  const every = Math.ceil(rows.length / Math.max(1, Math.floor(pw / 74)));
   rows.forEach((r, i) => {
     const cx = m.l + step * i + step / 2;
     const g = el("g", {class: "hit"});
@@ -177,7 +178,7 @@ export function lines(host, xs, series, opts = {}) {
     s.appendChild(el("line", {x1: m.l, x2: W - m.r, y1: Y(tv), y2: Y(tv), class: tv ? "grid" : "axis"}));
     s.appendChild(el("text", {x: m.l - 6, y: Y(tv) + 4, "text-anchor": "end", class: "tick"}, num(tv)));
   }
-  const every = Math.ceil(xs.length / Math.max(1, Math.floor(pw / 58)));
+  const every = Math.ceil(xs.length / Math.max(1, Math.floor(pw / 74)));
   xs.forEach((x, i) => { if (i % every === 0) s.appendChild(el("text", {x: X(i), y: H - 8, "text-anchor": "middle", class: "tick"}, x)); });
   for (const se of series) {
     let d = "";

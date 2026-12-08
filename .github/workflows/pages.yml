@@ -47,6 +47,9 @@ jobs:
       # כדי שלא תישאר מאחור אחרי שינוי במסכים.
       - name: בניית אפליקציית הדיונים
         run: python3 tools/make_talk.py
+      # מספר הגרסה של מרכז הנתונים (live/): לפיו מסך פתוח יודע שעלתה גרסה חדשה ומציע "עדכון"
+      - name: מספר גרסה למרכז הנתונים
+        run: echo "{\"v\":\"${GITHUB_SHA}\"}" > app/live/version.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app

@@ -155,13 +155,30 @@ export function generate(now = new Date()) {
   return {users, mikvaot, visits, renewals, tasks, approvals, chat};
 }
 
+let tickN = 0;
+/** "עדכונים חיים" בהדגמה: בכל פעם נכנס משהו אחר – ביקור, הודעה, חידוש תעודה או ביקור עם תקלה. */
 export function tick(state) {
   const m = pick(state.mikvaot.filter((x) => x.status === "active" && !x.inactive));
   const w = pick(state.users.filter((u) => u.role === "worker"));
   const d = new Date();
+  const kind = ["visit", "chat", "renewal", "issue"][tickN++ % 4];
+  if (kind === "chat") {
+    state.chat = [{id: `live${Date.now()}`, text: pick(CHAT), imageUrl: "", senderUid: w.id, senderName: w.name, mikvehId: m.id,
+      mikvehName: m.name, createdAt: d, mentions: []}, ...state.chat];
+    return "chat";
+  }
+  if (kind === "renewal") {
+    const expiry = new Date(d.getTime() + 365 * DAY);
+    state.renewals = [...state.renewals, {id: `live${Date.now()}`, mikvehId: m.id, mikvehName: m.name, city: m.city, at: d.getTime(),
+      byUid: w.id, byName: w.name, expiry: expiry.getTime()}];
+    state.mikvaot = state.mikvaot.map((x) => (x.id === m.id ? {...x, certificateExpiry: expiry} : x));
+    return "renewals";
+  }
+  const issues = kind === "issue" ? [{id: `i${Date.now()}`, text: pick(ISSUES), followUp: true, byName: w.name, at: d.getTime(), fixes: []}] : [];
   state.visits = [...state.visits, {id: `live${Date.now()}`, mikvehId: m.id, visitDate: d, type: "תחזוקה שוטפת", workerUid: w.id,
-    workerName: w.name, summary: "ביקור חדש (הדגמה)", issues: [], replacedItems: [], zriaOtzarot: [], hashakaState: "clean", otzarStates: {}}];
+    workerName: w.name, summary: "ביקור חדש (הדגמה)", issues, replacedItems: [], zriaOtzarot: [], hashakaState: "clean", otzarStates: {}}];
   state.mikvaot = state.mikvaot.map((x) => (x.id === m.id ? {...x, lastVisitAt: d, lastVisitBy: w.name} : x));
+  return "visits";
 }
 
 export const photos = () => [];
